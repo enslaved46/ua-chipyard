@@ -1,0 +1,357 @@
+  //    31          25 24       20 19       15 14  13  12 11        7 6          0
+  // +--------------+-----------+-----------+---+---+---+------------+------------+
+  // | funct[6:0]   |    rs2    |    rs1    | xd|xs1|xs2|     rd     |   opcode   |
+  // +--------------+-----------+-----------+---+---+---+------------+------------+
+  //      7 bits        5 bits      5 bits    1   1   1     5 bits       7 bits
+
+opcode (bits [6:0], 7 bits): Set to 0001011 (custom0) by OpcodeSet.custom0 in ROCC.scala and the first 0 in ROCC_INSTRUCTION_SS(0, ...).
+
+rd (bits [11:7], 5 bits): The destination CPU register ID (e.g., x10 = 01010). It is 00000 (x0) for write, load, and add, and holds the target register ID for read.
+
+xs1 and xs2 hardwore conrol flag
+xs2 (bit 12, 1 bit): Set to 1 (SS and DSS). Tells the CPU to read the 64-bit value from rs2 and send it on cmd.bits.rs2.
+
+xs1 (bit 13, 1 bit): Set to 1 (SS and DSS). Tells the CPU to read the 64-bit value from rs1 and send it on cmd.bits.rs1.
+
+xd (bit 14, 1 bit): Set to 0 for SS (write, load, add) and 1 for DSS (read). Your Chisel code reads this exact bit via val doResp =
+cmd.bits.inst.xd.
+
+rs1 (bits [19:15], 5 bits): The source CPU register ID holding your first operand (data, 0, ptr, or addend).
+
+rs2 (bits [24:20], 5 bits): The source CPU register ID holding your second operand (idx).
+
+funct[6:0] (bits [31:25], 7 bits): Your custom function code:
+
+    0000000 (0) = accum_write
+    0000001 (1) = accum_read
+    0000010 (2) = accum_load
+    0000011 (3) = accum_add
+
+
+2. Example: Complete 32-Bit Word for accum_add
+Assuming GCC assigns addend to x10 (01010) and idx to x11 (01011), the 32-bit binary instruction looks like this:
+
+31          25 24       20 19       15 14  13  12 11        7 6          0
++--------------+-----------+-----------+---+---+---+------------+------------+
+
+|   0000011    |   01011   |   01010   | 0 | 1 | 1 |   00000    |  0001011   |
++--------------+-----------+-----------+---+---+---+------------+------------+
+  funct = 3      rs2 = x11   rs1 = x10  xd xs1 xs2    rd = x0     opcode = custom0
+
+xs1 and xs2 hardwore conrol flag
+In the 32-bit instruction, rs1 and rs2 are 5-bit CPU register IDs (not memory addresses), xs1 and xs2 are hardware control flags, and rd = 00000 disables writeback to the CPU. Together, these fields tell the Rocket core how to fetch operands and manage pipeline hazards before your accelerator ever sees the command.
+
+1. Are rs1 and rs2 Memory Addresses?
+
+No, the 5-bit rs1 and rs2 fields inside the 32-bit instruction word are CPU register numbers, not RAM addresses. Data reaches your accelerator through a two-step lookup.
+• Step 1 (5-Bit Register ID). RISC-V has 32 general-purpose registers (x0 through x31). The 5-bit rs1 and rs2 fields simply point to which register holds your variable, such as 01010 for x10.
+• Step 2 (64-Bit Data Wire). The Rocket CPU looks inside x10 and x11 and copies their full 64-bit contents onto the cmd.bits.rs1 and cmd.bits.rs2 wires. That 64-bit value can be anything you put in the C variable, including a number like 3 or a 64-bit RAM address like &data.
+• Two Ways to Read rs1 in Chisel. Reading cmd.bits.rs1 gives you the 64-bit value stored inside the CPU register. Reading cmd.bits.inst.rs1 gives you the raw 5-bit register ID (0 to 31) from the instruction word itself.
+
+2. What Happens in the xs1 and xs2 Portion?
+
+Standard RISC-V instructions use bits [14:12] for funct3. RoCC replaces funct3 with three 1-bit flags (xd, xs1, xs2) so the CPU core knows which registers are active without needing to understand your custom accelerator.
+• Data Hazard Protection. When xs1 is set to 1, the Rocket core checks its pipeline scoreboard to see if an earlier instruction is still computing rs1. If the register is not ready yet, the CPU automatically stalls your custom instruction until the value arrives.
+• Skipping Unused Sources. In accum_read, ROCC_INSTRUCTION_DSS(0, value, 0, idx, 1) passes 0 for rs1 (x0). If a macro sets xs1 = 0, the CPU completely ignores rs1 and never stalls on it.
+• Passing Small Constants. Because xs1 = 0 tells the CPU not to fetch a register, some accelerators use the 5-bit cmd.bits.inst.rs1 field as a hardcoded immediate value (0 to 31). This lets you pass a small index like idx directly inside the instruction bits without using a CPU register.
+
+3. What Does rd = 00000 Do?
+
+In RISC-V, register 0 (00000) is x0, which is permanently hardwired to 0 and ignores any attempt to write to it.
+• Fire-and-Forget Execution. Instructions like accum_write, accum_load, and accum_add use ROCC_INSTRUCTION_SS, which sets xd = 0 and rd = 00000. Because xd is 0, the Rocket core sends the command to your accelerator and immediately moves on to the next C instruction without waiting.
+• Disabling the Response Channel. Inside ROCC.scala, the line val doResp = cmd.bits.inst.xd reads that xd bit. When xd is 0, io.resp.valid stays low so your accelerator does not send anything back.
+• Contrast with accum_read. Only accum_read uses ROCC_INSTRUCTION_DSS, which sets xd = 1 and puts a real CPU register ID (like 01010 for x10) into rd. That forces the CPU to pause until your accelerator drives io.resp.valid high and returns io.resp.bits.rd (01010) with your answer.
+
+
+4. Meaning of xd, xs1, and xs2
+These are one-bit flags:
+Field	Meaning
+xs1	The instruction uses the value from rs1
+xs2	The instruction uses the value from rs2
+xd	The instruction expects a result written to rd
+
+xd is not the destination-register number. It is only a one-bit yes/no flag.
+val wantsResponse = cmd.bits.inst.xd
+
+Does this command expect the accelerator to return a value?
+
+
+The actual destination-register number is:
+    cmd.bits.inst.rd
+
+For example:
+xd = 1
+rd = 01010
+A response is expected, and it must be written to x10.
+
+
+xd = 0
+then rd is ignored and the accelerator should not generate a register response.
+
+RoCC macro names
+A software macro like:
+  ROCC_INSTRUCTION_DSS(0, output, input1, input2, 0);
+
+can be read as:
+    D  = destination is used → xd  = 1
+    S  = source 1 is used    → xs1 = 1
+    S  = source 2 is used    → xs2 = 1
+
+The first 0 selects custom0. The last 0 is your accelerator’s funct=0, meaning complex add.
+
+3. Example encoded instruction
+Suppose software generates:
+
+	custom0
+	funct = 0       complex add
+	rd    = x10
+	rs1   = x11
+	rs2   = x12
+	xd    = 1
+	xs1   = 1
+	xs2   = 1
+
+The instruction is:
+ funct    rs2    rs1   flags  rd     opcode
+0000000  01100  01011   111  01010  0001011
+
+Plain text
+      00000000110001011111010100001011 =0x00C5F50B
+
+     31          25 24       20 19       15 14  13  12 11        7 6          0
+  +--------------+-----------+-----------+---+---+---+------------+------------+
+  | funct[6:0]   |    rs2    |    rs1    | xd|xs1|xs2|     rd     |   opcode   |
+  +--------------+-----------+-----------+---+---+---+------------+------------+
+       7 bits        5 bits      5 bits    1   1   1     5 bits       7 bits
+
+
+
+4. What is inside cmd?
+Usually you create a command queue:
+val cmd = Queue(io.cmd)
+
+io.cmd is a Decoupled RoCC command interface. cmd contains three major parts:
+cmd.valid   Is a command currently available?
+cmd.ready   Can your accelerator accept the command?
+cmd.bits    The actual command information
+
+Conceptually, cmd.bits contains:
+cmd.bits.inst       // encoded instruction information
+cmd.bits.rs1        // actual value read from source register 1
+cmd.bits.rs2        // actual value read from source register 2
+cmd.bits.status     // processor privilege/status information
+
+Inside inst:
+cmd.bits.inst.funct
+cmd.bits.inst.rs1
+cmd.bits.inst.rs2
+cmd.bits.inst.xd
+cmd.bits.inst.xs1
+cmd.bits.inst.xs2
+cmd.bits.inst.rd
+
+There is an important distinction:
+cmd.bits.inst.rs1   // 5-bit register number, such as 11 for x11
+cmd.bits.rs1        // actual xLen-bit value stored in x11
+
+
+5. Where does cmd.valid come from?
+Rocket drives cmd.valid.
+
+The flow is:
+Rocket decodes instruction
+          ↓
+Opcode matches custom0
+          ↓
+RoCC command router selects ComplexRoCC
+          ↓
+io.cmd.valid becomes true
+          ↓
+Queue stores the command
+          ↓
+cmd.valid becomes true
+You do not manually decide whether cmd.valid is true. Chipyard’s command router handles opcode matching because your wrapper declared:
+extends LazyRoCC(OpcodeSet.custom0)
+
+
+
+
+However, cmd.valid only means:
+
+This is a real command routed to this accelerator.
+
+It does not mean that its funct value is one you support. Check that separately:
+
+val supported =
+  cmd.bits.inst.funct === 0.U ||
+  cmd.bits.inst.funct === 1.U
+
+when(cmd.valid) {
+  assert(supported, "Unsupported ComplexRoCC funct")
+}
+
+Only inspect or act on cmd.bits when cmd.valid is true.
+
+6. The response interface
+io.resp is also a Decoupled interface:
+io.resp.valid       Accelerator has a response
+io.resp.ready       Rocket is ready to receive it
+io.resp.bits.data   Result value
+io.resp.bits.rd     Destination-register number
+
+A response is transferred when:
+io.resp.valid && io.resp.ready
+
+
+Chisel calls this:
+io.resp.fire
+
+Response valid
+io.resp.valid := cmd.valid && wantsResponse
+
+This says:
+
+Present a response only when a command exists and that command has xd=1.
+If cmd.valid is false, the values on io.resp.bits are ignored.
+
+
+Response destination
+io.resp.bits.rd := cmd.bits.inst.rd
+
+This copies the destination-register number from the instruction into the response.
+
+
+
+  31          25 24       20 19       15 14 13  12  11          7 6          0
+  +--------------+-----------+-----------+---+---+---+------------+------------+
+  | funct[6:0]   |    rs2    |    rs1    | xd|xs1|xs2|     rd     |   opcode   |
+  +--------------+-----------+-----------+---+---+---+------------+------------+
+       7 bits        5 bits      5 bits    1   1   1     5 bits       7 bits
+
+For example:
+    cmd.bits.inst.rd = 10
+    means Rocket writes the response to: x10
+    
+7. What are xLen and pad?
+xLen is the width of a RISC-V integer register.
+
+Because your class includes:
+with HasCoreParameters
+you can access:
+xLen
+For an RV64 Rocket: xLen = 64
+For an RV32 Rocket:xLen = 32
+
+
+Your packed complex result is 32 bits:[ real: 16 bits ][ imaginary: 16 bits ]
+
+But an RV64 general-purpose register is always 64 bits. There are no separate 32-bit architectural registers in RV64.
+
+Therefore:io.resp.bits.data := result.pad(xLen) turns 32 to 64
+
+
+
+For example:
+32-bit result:
+[ real ][ imaginary ]
+
+64-bit response:
+[ 32 zero bits ][ real ][ imaginary ]
+
+pad does not modify the lower 32 bits. It only adds zeros to the upper bits of a UInt.
+
+You could write the equivalent RV64-specific code:
+io.resp.bits.data := Cat(0.U(32.W), result)
+
+8. Complete single-cycle response logic
+val cmd = Queue(io.cmd)
+
+val funct = cmd.bits.inst.funct
+val isAdd = funct === 0.U
+val isMul = funct === 1.U
+val supported = isAdd || isMul
+
+val result = MuxCase(0.U(32.W), Seq(
+  isAdd -> addResult,
+  isMul -> mulResult
+))
+
+val wantsResponse = cmd.bits.inst.xd
+
+when(cmd.valid) {
+  assert(supported, "Unsupported ComplexRoCC funct")
+}
+
+io.resp.valid := cmd.valid && wantsResponse
+io.resp.bits.data := result.pad(xLen)
+io.resp.bits.rd := cmd.bits.inst.rd
+
+// Keep the command until Rocket accepts its response.
+// Commands with xd=0 can be consumed without a response.
+cmd.ready := Mux(
+  cmd.valid && wantsResponse,
+  io.resp.ready,
+  true.B
+)
+
+The command completes when:
+cmd.valid = 1
+io.resp.valid = 1
+io.resp.ready = 1
+
+Your ComplexRoCC hardware class exists, but Chipyard will not instantiate it automatically. These two configuration classes tell Chipyard:
+
+1 Add ComplexRoCC to Rocket’s list of RoCC accelerators.
+class WithComplexRoCC(opcodes: OpcodeSet = OpcodeSet.custom0)
+    extends Config((site, here, up) => {
+      case BuildRoCC => up(BuildRoCC) ++ Seq((p: Parameters) =>  BuildRoCC is a Chipyard configuration key containing the list of RoCC accelerators that Rocket should instantiate.
+        LazyModule(new ComplexRoCC(opcodes)(p)))
+    })
+
+These are parameter lookup functions:
+- site: look up a value using the complete composed configuration.
+- here: look up a value at the current configuration level.
+- up: look up the value supplied by the underlying/base configuration.
+Your fragment only needs up:
+
+
+Build a complete SoC using your accelerator plus BaselineConfig.
+/** BaselineConfig plus the packed-complex RoCC accelerator. */
+class ComplexRoCCConfig extends Config(
+  new WithComplexRoCC ++
+  new BaselineConfig            The configuration fragment on the left is applied on top of the base configuration on the right.
+)
+
+This creates a complete configuration that Chipyard can build.
+BaselineConfig supplies the entire base system:
+
+Rocket core
+caches
+memory system
+buses
+performance counters
+other architectural parameters
+
+
+WithComplexRoCC modifies that base system by appending your accelerator to BuildRoCC.
+
+There are three layers:
+
+ComplexRoCC
+    Actual accelerator LazyModule
+          ↓
+WithComplexRoCC
+    Config fragment that attaches the accelerator
+          ↓
+ComplexRoCCConfig
+    Complete buildable Chipyard configuration
+    
+
+f your Scala code has:
+class ComplexRoCCConfig extends Config(...)
+
+then build with:make CONFIG=ComplexRoCCConfig
+
+ComplexRoCC.scala is the filename.
+ComplexRoCCConfig is the configuration class name.
+CONFIG= uses the class name, not the filename.

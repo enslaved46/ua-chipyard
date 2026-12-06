@@ -1,0 +1,189 @@
+#+TITLE: Project 2 - LFM Stretch Processing for LFM RADAR
+#+AUTHOR: Ashish Khadka
+#+EMAIL: 
+#+Date: \today
+#+OPTIONS: toc:nil num:t todo:nil pri:nil tags:nil ^:{}
+
+#+LATEX_CLASS: IEEEtran
+#+LATEX_CLASS_OPTIONS: [conference]
+#+LATEX_HEADER: \IEEEoverridecommandlockouts
+#+LATEX_HEADER: \usepackage{float}
+#+LATEX_HEADER: \usepackage{cite}
+#+LATEX_HEADER: \usepackage{amsmath,amssymb,amsfonts}
+#+LATEX_HEADER: \usepackage{algorithmic}
+#+LATEX_HEADER: \usepackage{graphicx}
+#+LATEX_HEADER: \usepackage{textcomp}
+#+LATEX_HEADER: \usepackage{xcolor}
+#+LATEX_HEADER: \newcommand{\mus}{\ensuremath{\mu\mathrm{s}}}
+#+LATEX_HEADER: \usepackage{minted}
+#+LATEX_HEADER: \setminted[matlab]{fontsize=\scriptsize, breaklines=true, autogobble=true}
+#+LATEX_HEADER: \usepackage{listings}
+#+LATEX_HEADER: \lstset{
+#+LATEX_HEADER:   language=Matlab,
+#+LATEX_HEADER:   basicstyle=\ttfamily\scriptsize,
+#+LATEX_HEADER:   keywordstyle=\color{blue}\bfseries,
+#+LATEX_HEADER:   commentstyle=\color[rgb]{0.13,0.55,0.13},
+#+LATEX_HEADER:   stringstyle=\color[rgb]{0.63,0.13,0.94},
+#+LATEX_HEADER:   breaklines=true,
+#+LATEX_HEADER:   breakatwhitespace=true,
+#+LATEX_HEADER:   columns=flexible,
+#+LATEX_HEADER:   keepspaces=true,
+#+LATEX_HEADER:   showstringspaces=false,
+#+LATEX_HEADER:   frame=single,
+#+LATEX_HEADER:   literate={×}{{$\times$}}1 {μ}{{$\mu$}}1
+#+LATEX_HEADER: }
+
+#+begin_export latex
+\author{
+    \IEEEauthorblockN{Ashish Khadka \IEEEauthorrefmark{1}, Author Two\IEEEauthorrefmark{2}}
+    \IEEEauthorblockA{\IEEEauthorrefmark{1}ECE, University of Arizona, Arizona, USA}
+    \IEEEauthorblockA{\IEEEauthorrefmark{2}R\&D Division, Company, City, Country}
+    \email{\{khadkaxashish@arizona.edu, author2\}@email.com}
+}
+\maketitle
+#+end_export
+
+* Abstract
+#+begin_abstract
+On a standard RISC-V core, one of the approaches for complex-arithmetic is to by pack and unpack the real an imaginary components for each operation. As the RISC-V Core lacks instruction-set to process the arithmetic, a custom new data-type must be developed on which the complex arithmetic solely performed. This paper studies the impact of adding a tightly coupled RoCC (Rocket Custom Coprocessor) Accelerator using Chipyard framework, subset of Domain Specifc Architecture. A complex-type data and Instruction Set Architecture Extension (ISAE) were added to the Accelerator to perform ADD, MULTIPLY and MAC operation for a 16-bit signed number, i.e., Q16.0 an integer against the baseline, CourseRocketConfig, while preserving the output precession of the arithmetic. The newly developed ISA was added to drop the workload to the newly implemented RoCC Accelerator processor-core that leveraged General Purpose Input Output (GPIO) Register for its Input and Output I/O. 
+
+The results show that the better for course or fine grained task, CACHE INOF, VECTOR SIZE,  ?  Need this to be filled up once results are ready !!! 
+
+Keywords — Chipyard, ISAE, Complex Number RoCC Accelerator  
+#+end_abstract
+
+#+begin_export latex
+\begin{IEEEkeywords}
+Keywords — Chipyard, RISC-V, Instureciton Set Achitecture Extension, Complex Number RoCC Accelerator, Domain Specific Architecture (DSA)
+\end{IEEEkeywords}
+#+end_export
+
+* Introduction
+The breakdown of Dennard scaling in the mid 2000's, which governed the improvements of MOSFET transistor in terms of transistor density, switching speed, and power dissipation keeping the power-density constant. This means that we cannot expect to use the same amount of power by increasing the transistor density and lower the threshold voltage, Vth, which gave rise to the sub-threshold leakage current. Coupling the end of Dennarrd scaling with the end of Moors law, which states that in roughly 18 months the number of transistors that is packed is doubled. As we physically hit the limit to improve single core computing performance, many aspects of computer architecture have come-through and evolved since then, such as multi-core processors, Domain Specific Architectures (DSA's), etc. From Amdahl's law, to achieve a meaningful efficiency enhancement, we can improve the fraction that can be improved, in this case by adding a custom ISAE in the ALU to handle complex-number arithmetic or by off-loading the workload to the accelerator while the processor performs other tasks instead of idling.
+
+This paper talks about the implementation and the results of the complex-number arithemetic using Accelerator which is tightly coupled with Rocket Core, BaselineConfig, the baseline. As General Purpose Input Output Register (GPIO) were used to load the input and store the results, the register implementation is same in Hardware (Accelerator) and in the  Software. However, if a dedicated complex-number register were to be created and used, we could have skipped the steps of packing and unpacking because a native register implementation would have real and imaginary bit-field by default. Then the complex-number representation would be native to the processor just tile Fixed Point or Real Number implementation.
+
+GPIO Input Register
+
+63                    32 31                    16 15                     0
++-----------------------+-----------------------+------------------------+
+
+| untouched             | signed real: a        | signed imaginary: b    |
++-----------------------+-----------------------+------------------------+
+
+
+63                   35 34                 1716                          0
++--------------------+------------------------+--------------------------+
+
+| untouched           |Sum  Real             | SUM  Imaginary            |
++-----------------------+-----------------------+------------------------+
+
+
+perform operations and save-of results without the need of packing and unpacking. Thus in this experiment, we only benchmark the time and resuorces( like caache, CPI, see ) during the computation.
+
+
+"To ensure a strictly controlled, apples-to-apples evaluation, ComplexRoCCConfig extends BaselineConfig directly via the BuildRoCC parameter key. Consequently, both the software baseline (BaselineConfig) and the accelerated system (ComplexRoCCConfig) share identical Rocket core parameters, L1 cache geometries (4 KiB direct-mapped I-cache and D-cache, no L2 cache), and lack of dynamic branch prediction, isolating 100% of measured performance gains to the custom RoCC hardware extension."
+
+
+Shared Memory Arichtecture
+- Hardware Base Classes: Your Scala code extends LazyRoCC and LazyRoCCModuleImp
+: It attaches directly into the Rocket CPU core's execution pipeline via the BuildRoCC configuration key (WithAccumulator inside ROCCTest).
+
+- Instruction-Driven Control: Your C code (accum.c) communicates with it using custom RISC-V assembly instructions (ROCC_INSTRUCTION_SS and ROCC_INSTRUCTION_DSS on custom0) rather than reading and writing to memory-mapped address pointers (like 0x20000000).
+
+- Direct Register & Cache Access: It reads operands directly from the CPU's general-purpose registers (cmd.bits.rs1, cmd.bits.rs2), writes results straight back into the CPU's register file (io.resp.bits.data), and shares the CPU's L1 Data Cache (io.mem).
+
+
+, in RoCC,  
+ket core combined with L1 caches (data and instruction caches) form a Rocket tile. The Rocket tile is the replicable component of the Rocket Chip SoC generator.
+
+
+For decades, general-purpose processor performance scaled reliably through transistor miniaturization and architectural complexity. However, the breakdown of Dennard scaling has ended the era of constant power density, making thermal and energy budgets the primary constraints in modern chip design. Simultaneously, the slowing of Moore’s Law has curtailed free generational transistor improvements. General-purpose microarchitectural techniques—such as extracting deeper Instruction-Level Parallelism (ILP) through wider out-of-order execution—face diminishing performance returns alongside disproportionate area and power overhead. Under Amdahl’s Law, achieving meaningful system-level efficiency requires directly accelerating the dominant computational bottlenecks of target workloads.
+Consequently, Domain-Specific Architectures (DSAs) have emerged as the primary path forward for computing efficiency. By specializing datapaths, eliminating general-purpose control overhead, and pairing compute units with dedicated local memories, DSAs deliver substantial gains in throughput per watt. The open-source RISC-V Instruction Set Architecture (ISA) directly enables such specialization by reserving dedicated custom opcode spaces (custom0–custom3) for tightly-coupled hardware extensions.
+Signal processing, scientific computing, and machine learning workloads rely heavily on complex number arithmetic and vector operations. On a baseline in-order scalar processor such as the RISC-V Rocket core, executing complex multiplications and vector loops incurs significant instruction fetch overhead, multi-cycle scalar ALU latency, and frequent register spills. While loosely-coupled Memory-Mapped I/O (MMIO) accelerators with Direct Memory Access (DMA) excel at massive bulk transfers, their bus traversal and configuration latency can outweigh gains on fine-grained kernels.
+In this work, we design, implement, and evaluate a tightly-coupled Rocket Custom Coprocessor (RoCC) accelerator within the Chipyard framework to accelerate scalar/complex arithmetic and vector operations. Our architecture integrates directly inside the RocketTile via custom ISA extensions, combining bit-sliced sub-opcode decoding (funct7), dual local SRAM scratchpad banks (SyncReadMem), and scoreboard-based hazard interlocking. Evaluated using cycle-accurate Verilator RTL simulation against a pure software baseline on the Rocket core, our accelerator reduces retired instruction counts (minstret) and achieves a [X.XX]× speedup on complex and vector workloads.
+
+* Methodology
+
+New data-types were created for input and output depending upon the arithematic operation performed and shared between software and hardware implementation, so same register calls were made for I/O. The created data types were as 
+
+For instance, typedef struct{
+  int32_t packedComplex;
+}complex_t;
+
+typedef struct {
+  int64_t addResultPkd;
+} complex_add_result_t;
+
+typedef struct {
+    int64_t real;
+    int64_t imag;
+} complex_mul_result_t;
+
+
+static inline complex_t makeComplex16(int16_t realN, int16_t imgN){
+  complex_t complexN;
+  complexN.packedComplex = (int32_t)(realN << 16) | (int32_t) (imgN  & 0xFFFF);
+  return complexN;
+}
+
+results Compared to the baseline, which computes Add, Multiply and MAC operation via shifting, extracting real an imaginary component, performing an arithematic and then packing back again to one register or multi register depending upon precission of the output. For example, a Qm.n bit addition would require Qm+1.n percission to save of the full-scale precission. In our case, it would require Q17.0 is required for real and Q17.0 for imaginary, resulting a single use of registor can be acheived by packing the real and imaginary number.
+
+and as an output the accelerator peforms the arithematic natively without the need of packing and unpacking.  
+
+
+* Conclusion
+In stretch processing, once the signal is received, beat frequency is computed at the output of the mixer reducing the signal bandwidth from 400 MHz to 0-20 MHz tone by the process called de-chirping. This allows ADC to sample with much lower sampling frequency at 20 MHz instead of 400 MHz without sacrificing Range Resolution, $\Delta R$. After sampling process, the sampled data for one CPI are placed in a 2D matrix consisting of fast-time(rows) and slow-time chirps (columns). The digitized sampled data consists of an offset called Range-Doppler coupling, which can be calculated and true target range can be recovered. Applying FFT in fast-time produces range compression and applying FFT on slow-time performs Doppler compression, which is used for range and velocity estimation. We also did $R{^2}$ magnitude compensation, which rid of range attenuation factor, thus return target Amplitude is only dependent of target RCS. With this approach the noise was amplified at larger range. We compared and contrasted the effects of Hamming window with the Rectangular window (baseline) and saw the reduction of the side-lobes which exposed weaker target by reducing spectral leakage which had masked the weaker target.The system limitation was exposed for with distant and high speed target in problem 3. Aliasing phenomena was observed and the solution was proposed and implemented. The solution was to increase ADC sampling frequency to increase the Range ambiguity (observable range-window) while decreasing the Pulse Width, $\tau$, and PRI to increase unambiguous velocity span to remove the aliasing. The other proposed method was to use Staggered PRI's.
+Overall from the simulation with a target constant range and velocity target that doesn't migrate to another bin-cell, we learned to process 2D Data Cubes, apply windowing filters, compensate for range magnitude attenuation, analyze Range-Doppler ambiguity, and apply possible updates to overcome the system limitation for the LFM transmitted waveform.
+
+* References
+#+CITE_EXPORT: biblatex ieee
+#+BIBLIOGRAPHY: references.bib
+
+#+LATEX: \onecolumn
+
+Dennard Scaling & Moore’s Law / DSAs: J. L. Hennessy and D. A. Patterson, "A New Golden Age for Computer Architecture," Communications of the ACM, 2019 (and Computer Architecture: A Quantitative Approach, 6th ed.
+Dark Silicon / Power Wall: H. Esmaeilzadeh et al., "Dark Silicon and the End of Multicore Scaling," ISCA, 2011.
+
+https://users.cs.duke.edu/~lkw34/papers/dennard-ieee2007.pdf
+
+* Appendix: MATLAB Code
+
+** Setup Script for Problem 1
+
+#+INCLUDE: "../matlab/Project2_simulate_received.m" src matlab
+
+\clearpage
+
+** Problem 1 Solution
+
+#+INCLUDE: "../matlab/all_row_colmn_process_range_doppler.m" src matlab
+
+\clearpage
+
+** Problem 2 Solution
+
+#+INCLUDE: "../matlab/question_2.m" src matlab
+
+** Problem 3 System Problem
+#+INCLUDE: "../matlab/question_3.m" src matlab
+
+** Problem 3 System Improvement
+#+INCLUDE: "../matlab/question_3_soln.m" src matlab
+
+Excel for C and macro : https://emailarizona-my.sharepoint.com/:x:/r/personal/khadkaxashish_arizona_edu/_layouts/15/Doc.aspx?sourcedoc=%7BD7D3A7EF-A267-4A56-B666-A49AFD78F4A1%7D&file=Book%203.xlsx&action=editNew&mobileredirect=true&wdPreviousSession=f32f402c-18ba-4bb6-b46b-eecabd8ce179&wdPreviousSessionSrc=AppHomeWeb
+Copiolot : https://emailarizona-my.sharepoint.com/:x:/r/personal/khadkaxashish_arizona_edu/_layouts/15/Doc.aspx?sourcedoc=%7BD7D3A7EF-A267-4A56-B666-A49AFD78F4A1%7D&file=Book%203.xlsx&action=editNew&mobileredirect=true&wdPreviousSession=f32f402c-18ba-4bb6-b46b-eecabd8ce179&wdPreviousSessionSrc=AppHomeWeb
+
+VISIO : https://emailarizona-my.sharepoint.com/:u:/r/personal/khadkaxashish_arizona_edu/_layouts/15/Doc.aspx?sourcedoc=%7B49f91319-cc75-439e-83a7-9a4f82335373%7D&action=edit&or=PrevEdit
+
+Chipyard SCALA : https://emailarizona-my.sharepoint.com/:u:/r/personal/khadkaxashish_arizona_edu/_layouts/15/Doc.aspx?sourcedoc=%7B49f91319-cc75-439e-83a7-9a4f82335373%7D&action=edit&or=PrevEdit
+
+Proposal ISA Extenstion  : file:///home/crosswind46/Downloads/ece_562_proposal_complex_number_isa_extension-1.pdf
+
+Rocket CHIP : https://chipyard.readthedocs.io/en/latest/generators/rocket-chip/
+
+ROCC Accelerator : https://chipyard.readthedocs.io/en/latest/customization/rocc-accelerators/
+
+ROCC vs MIMO : https://chipyard.readthedocs.io/en/latest/customization/rocc-or-mmio/
+
+Chipyard basic : https://fires.im/micro21-slides-pdf/02_chipyard_basics.pdf
