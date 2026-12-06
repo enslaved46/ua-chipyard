@@ -10,12 +10,11 @@
   - annoucement : https://piazza.com/class/mt3v0sly71665i/post/5
 - RISC-V
   - Tutorial : https://piazza.com/class_profile/get_resource/mt3v0sly71665i/muf02ljh3hbyj
-  
-  
+ 
 
 
 * Start Docker
-- docker compose run --rm chipyard
+- docker compose run chipyard
 
 * Load Chipyard Env
 - cd /workspace/chipyard
