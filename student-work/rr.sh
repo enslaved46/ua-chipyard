@@ -17,7 +17,7 @@ BUILD_ROOT="$SW/build/matched"
 RESULT_ROOT="$SW/results_matched"
 
 BUILD_JOBS=30
-MAX_SIM_JOBS=6
+MAX_SIM_JOBS=9
 
 mkdir -p "$BUILD_ROOT"
 mkdir -p "$RESULT_ROOT"
@@ -37,9 +37,9 @@ if [ ! -x "$SIM_HW" ]; then
 fi
 
 # ------------------------------------------------------------
-# Phase 1: Configure and compile all 18 binaries
+# Phase 1: Configure and compile all 24 binaries
 # ------------------------------------------------------------
-for VEC_SIZE in 50 500 5000; do
+for VEC_SIZE in 1 50 500 5000; do
     echo "============================================================"
     echo " Building Version 3 tests for VEC_N = ${VEC_SIZE}"
     echo "============================================================"
@@ -67,13 +67,13 @@ for VEC_SIZE in 50 500 5000; do
 done
 
 # ------------------------------------------------------------
-# Phase 2: Run all 18 simulations, max 10 at once
+# Phase 2: Run all 24 simulations, max 10 at once
 # ------------------------------------------------------------
 echo "============================================================"
 echo " Running all simulations (up to ${MAX_SIM_JOBS} concurrently)"
 echo "============================================================"
 
-for VEC_SIZE in 50 500 5000; do
+for VEC_SIZE in 1 50 500 5000; do
     for OPERATION in add mul mac; do
         for MODE in sw hw; do
             # Throttle: wait until fewer than MAX_SIM_JOBS are active
@@ -99,12 +99,12 @@ done
 
 # Wait for remaining background simulations to finish
 wait
-echo "All 18 simulations completed"
+echo "All 24 simulations completed"
 
 # ------------------------------------------------------------
 # Phase 3: Verify results
 # ------------------------------------------------------------
-for VEC_SIZE in 50 500 5000; do
+for VEC_SIZE in 1 50 500 5000; do
     for OPERATION in add mul mac; do
         for MODE in sw hw; do
             RESULT_FILE="$RESULT_ROOT/v3_${OPERATION}_${MODE}_N${VEC_SIZE}.txt"
