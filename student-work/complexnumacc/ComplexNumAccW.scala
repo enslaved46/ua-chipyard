@@ -1,4 +1,5 @@
-// ComplexNumAccW.scala -- RoCC accelerator: v2 plus a multiply-accumulate that never wraps
+// ComplexNumAccW.scala -- Version 3: 16-bit packed inputs, wrapped scalar results,
+//                         and a full-width multiply-accumulate
 //
 // WHAT CHANGED FROM ComplexNumAcc64.scala (version 2)
 //   Version 2 kept a running total as ONE complex number in a slot (two 32-bit halves),
@@ -11,8 +12,12 @@
 //   You read the totals back with ACRD, once for slot 0 and once for slot 1.
 //
 // INSTRUCTIONS (custom-0 opcode, funct3 = 7 -> uses rd, rs1, rs2). funct7 picks the operation:
-//   funct7 = 0 : ACMUL  rd = rs1 * rs2                  complex multiply (32-bit parts, wraps)   [same as v2]
-//   funct7 = 1 : AADD   rd = rs1 + rs2                  complex add (32-bit parts, wraps)        [same as v2]
+// Arithmetic operands use the same input format as Version 4:
+//   bits [31:16] = signed 16-bit real, bits [15:0] = signed 16-bit imaginary.
+// The upper 32 bits of rs1/rs2 are ignored by ACMUL, AADD, ACACC, and ACMAC.
+//
+//   funct7 = 0 : ACMUL  rd = rs1 * rs2                  two wrapped 32-bit components
+//   funct7 = 1 : AADD   rd = rs1 + rs2                  two wrapped 16-bit components
 //   funct7 = 2 : ACWR   slot[rs2] = rs1, rd = rs1       write a full 64-bit value into a slot    [same as v2]
 //   funct7 = 3 : ACRD   rd = slot[rs2]                  read a full 64-bit slot                  [same as v2]
 //   funct7 = 4 : ACACC  slot[rs2] += rs1 (two 32-bit halves), rd = new value                     [same as v2]
@@ -51,25 +56,33 @@ class ComplexNumAccWModuleImp(outer: ComplexNumAccW)(implicit p: Parameters)
   val cmd   = io.cmd
   val funct = cmd.bits.inst.funct // funct7 field: picks the operation
 
-  // ---- unpack the two operands: x = a + bj (rs1), y = c + dj (rs2) -----------
+  // Keep the complete source values for 64-bit slot writes. Arithmetic commands
+  // decode a packed complex number from the low 32 bits of each source register.
   val x = cmd.bits.rs1(63, 0)
   val y = cmd.bits.rs2(63, 0)
-  val a = x(63, 32).asSInt        // real part of the first number
-  val b = x(31, 0).asSInt         // imaginary part of the first number
-  val c = y(63, 32).asSInt        // real part of the second number
-  val d = y(31, 0).asSInt         // imaginary part of the second number
+  val a = x(31, 16).asSInt        // signed 16-bit real part of rs1
+  val b = x(15, 0).asSInt         // signed 16-bit imaginary part of rs1
+  val c = y(31, 16).asSInt        // signed 16-bit real part of rs2
+  val d = y(15, 0).asSInt         // signed 16-bit imaginary part of rs2
 
-  // ---- products (each is a 64-bit signed number) -----------------------------
+  // A 16x16 signed product is 32 bits. Complex real/imaginary products need one
+  // more bit for the sum or difference, so prodRe/prodIm are exact signed 33-bit
+  // values before an instruction-specific wrap or accumulation.
   val ac = a * c
   val bd = b * d
   val ad = a * d
   val bc = b * c
+  val prodRe = ac -& bd
+  val prodIm = ad +& bc
 
-  // ---- ACMUL: keep the low 32 bits of each part (wraps, same as v2) ----------
-  val mulOut = Cat((ac - bd)(31, 0), (ad + bc)(31, 0))
+  // ---- ACMUL: keep the low 32 bits of each exact 33-bit component ------------
+  val mulOut = Cat(prodRe(31, 0), prodIm(31, 0))
 
-  // ---- AADD: 32-bit add of each part (wraps, same as v2) ---------------------
-  val addOut = Cat((a + c).asUInt, (b + d).asUInt)
+  // ---- AADD: exact sums are 17 bits; each response component wraps to 16 -----
+  // The wrapped packed complex result occupies rd[31:0]; rd[63:32] is zero.
+  val addRe = a +& c
+  val addIm = b +& d
+  val addOut = Cat(0.U(32.W), addRe(15, 0), addIm(15, 0))
 
   // ---- storage: which slot, what it holds, and slot + rs1 (ACACC, same as v2) -
   val idxBits = log2Ceil(outer.n)
@@ -82,8 +95,8 @@ class ComplexNumAccWModuleImp(outer: ComplexNumAccW)(implicit p: Parameters)
   // ---- ACMAC (NEW): add the exact product into slot 0 (real) and slot 1 (imag) -
   // Each slot is read as one whole signed 64-bit number and the product part is added
   // at full 64-bit width, so nothing is cut to 32 bits.
-  val macRe = (regfile(0).asSInt + (ac - bd)).asUInt   // new real total
-  val macIm = (regfile(1).asSInt + (ad + bc)).asUInt   // new imaginary total
+  val macRe = (regfile(0).asSInt + prodRe).asUInt   // new real total
+  val macIm = (regfile(1).asSInt + prodIm).asUInt   // new imaginary total
 
   // ---- decode funct7 and pick the answer -------------------------------------
   val isMul = funct === 0.U

@@ -138,6 +138,66 @@ elseif(TEST_SELECT STREQUAL "vector_mul_acc")
     add_dump_target(cmplx_v_mul_acc)
 
 #################################
+# VERSION 3 PACKED-16 CORRECTNESS AND MATCHED BENCHMARKS
+#################################
+elseif(TEST_SELECT STREQUAL "v3_scalar")
+    message(STATUS "Configuring target: v3_scalar")
+    add_executable(v3_scalar models/software_imp/complex_accw_scalar_test.c)
+    add_dump_target(v3_scalar)
+
+elseif(TEST_SELECT STREQUAL "v3_dot_sw" OR TEST_SELECT STREQUAL "v3_dot_hw")
+    if(NOT DEFINED VEC_N)
+        set(VEC_N 5000)
+    endif()
+    if(TEST_SELECT STREQUAL "v3_dot_sw")
+        set(V3_DOT_TARGET v3_dot_sw_N${VEC_N})
+        set(V3_DOT_SOURCE models/software_imp/complex_dot_swW_test.c)
+    else()
+        set(V3_DOT_TARGET v3_dot_hw_N${VEC_N})
+        set(V3_DOT_SOURCE models/software_imp/complex_dot_accW_test.c)
+    endif()
+    message(STATUS "Configuring target: ${V3_DOT_TARGET}")
+    add_executable(${V3_DOT_TARGET} ${V3_DOT_SOURCE})
+    target_compile_definitions(${V3_DOT_TARGET} PRIVATE MAX_VECT=${VEC_N})
+    add_dump_target(${V3_DOT_TARGET})
+
+elseif(TEST_SELECT STREQUAL "v3_matched")
+    if(NOT DEFINED VEC_N)
+        set(VEC_N 50)
+    endif()
+    if(NOT DEFINED VEC_OP)
+        set(VEC_OP add)
+    endif()
+    if(NOT DEFINED VEC_MODE)
+        set(VEC_MODE sw)
+    endif()
+
+    if(NOT VEC_OP STREQUAL "add" AND
+       NOT VEC_OP STREQUAL "mul" AND
+       NOT VEC_OP STREQUAL "mac")
+        message(FATAL_ERROR "VEC_OP must be add, mul, or mac")
+    endif()
+    if(NOT VEC_MODE STREQUAL "sw" AND NOT VEC_MODE STREQUAL "hw")
+        message(FATAL_ERROR "VEC_MODE must be sw or hw")
+    endif()
+
+    set(V3_TARGET v3_${VEC_OP}_${VEC_MODE}_N${VEC_N})
+    message(STATUS "Configuring target: ${V3_TARGET}")
+    add_executable(${V3_TARGET} models/software_imp/complex_v3_matched_bench.c)
+    target_compile_definitions(${V3_TARGET} PRIVATE VEC_N=${VEC_N})
+    if(VEC_OP STREQUAL "add")
+        target_compile_definitions(${V3_TARGET} PRIVATE V3_OP_ADD)
+    elseif(VEC_OP STREQUAL "mul")
+        target_compile_definitions(${V3_TARGET} PRIVATE V3_OP_MUL)
+    else()
+        target_compile_definitions(${V3_TARGET} PRIVATE V3_OP_MAC)
+    endif()
+    if(VEC_MODE STREQUAL "hw")
+        target_compile_definitions(${V3_TARGET} PRIVATE V3_USE_ROCC)
+    endif()
+    add_dump_target(${V3_TARGET})
+
+#################################
 # COMPLEX VECTOR BENCHMARK (Kody): software vs accelerator, one timed pass
 # usage: cmake -S ./ -B ./build/vec_add_sw_N50 -DTEST_SELECT=vec_bench -DVEC_OP=add -DVEC_MODE=sw -DVEC_N=50
 #   VEC_OP = add | mul     VEC_MODE = sw | hw (hw uses ACMUL/AADD, ComplexAccelConfig only)

@@ -1,4 +1,4 @@
-// complex_dot_accW_test.c -- accelerator dot product with ACMAC (version 3)
+// complex_dot_accW_test.c -- accelerator dot product with packed-16 ACMAC
 //
 // Same inputs as complex_dot_swW_test.c. Each element is ONE instruction (ACMAC) that
 // multiplies and adds into slot 0 (real total) and slot 1 (imaginary total), both full
@@ -13,28 +13,27 @@
 
 #include <stdint.h>
 #include "complex_accw.h"
+#include "matched_complex_vectors16.h"
 
-#define MAX_VECT  5000
-#define SCALE     1
+#ifndef MAX_VECT
+#define MAX_VECT 5000
+#endif
 
 int main(void) {
-  complex64_t z1[MAX_VECT];
-  complex64_t z2[MAX_VECT];
+  static complex16w_t z1[MAX_VECT];
+  static complex16w_t z2[MAX_VECT];
 
-  for (int i = 0; i < MAX_VECT; i++) {
-    int k = ((i % 100) + 1) * SCALE;
-    z1[i] = makeComplex64(k, 2 * k);
-    z2[i] = makeComplex64(2 * k, 3 * k);
-  }
+  for (int i = 0; i < MAX_VECT; i++)
+    matchedComplexPair16((size_t)i, &z1[i], &z2[i]);
 
   // Reference answer (exact, 64-bit), computed before timing starts and not timed.
   int64_t exRe = 0;
   int64_t exIm = 0;
   for (int i = 0; i < MAX_VECT; i++) {
-    int64_t a = getReal64(z1[i]);
-    int64_t b = getImag64(z1[i]);
-    int64_t c = getReal64(z2[i]);
-    int64_t d = getImag64(z2[i]);
+    int64_t a = getReal16W(z1[i]);
+    int64_t b = getImag16W(z1[i]);
+    int64_t c = getReal16W(z2[i]);
+    int64_t d = getImag16W(z2[i]);
     exRe += a * c - b * d;
     exIm += a * d + b * c;
   }

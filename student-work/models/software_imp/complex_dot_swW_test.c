@@ -1,4 +1,4 @@
-// complex_dot_swW_test.c -- software baseline for version 3: exact dot product in plain C
+// complex_dot_swW_test.c -- software baseline for Version 3 packed-16 inputs
 //
 // sum = z1[0]*z2[0] + z1[1]*z2[1] + ... with two int64 running totals (real and imaginary),
 // so the software answer is exact too. No accelerator.
@@ -13,19 +13,18 @@
 
 #include <stdint.h>
 #include "complex_accw.h"
+#include "matched_complex_vectors16.h"
 
-#define MAX_VECT  5000
-#define SCALE     1
+#ifndef MAX_VECT
+#define MAX_VECT 5000
+#endif
 
 int main(void) {
-  complex64_t z1[MAX_VECT];
-  complex64_t z2[MAX_VECT];
+  static complex16w_t z1[MAX_VECT];
+  static complex16w_t z2[MAX_VECT];
 
-  for (int i = 0; i < MAX_VECT; i++) {
-    int k = ((i % 100) + 1) * SCALE;
-    z1[i] = makeComplex64(k, 2 * k);
-    z2[i] = makeComplex64(2 * k, 3 * k);
-  }
+  for (int i = 0; i < MAX_VECT; i++)
+    matchedComplexPair16((size_t)i, &z1[i], &z2[i]);
 #if defined(__riscv)
   hpm_setup();
 #endif
@@ -40,20 +39,20 @@ int main(void) {
 #if defined(__riscv)
   BENCH_BEGIN();
   for (int i = 0; i < MAX_VECT; i++) {
-    int64_t a = getReal64(z1[i]);
-    int64_t b = getImag64(z1[i]);
-    int64_t c = getReal64(z2[i]);
-    int64_t d = getImag64(z2[i]);
+    int64_t a = getReal16W(z1[i]);
+    int64_t b = getImag16W(z1[i]);
+    int64_t c = getReal16W(z2[i]);
+    int64_t d = getImag16W(z2[i]);
     sumRe += a * c - b * d;
     sumIm += a * d + b * c;
   }
   BENCH_END("sw_dotW");
 #else
   for (int i = 0; i < MAX_VECT; i++) {
-    int64_t a = getReal64(z1[i]);
-    int64_t b = getImag64(z1[i]);
-    int64_t c = getReal64(z2[i]);
-    int64_t d = getImag64(z2[i]);
+    int64_t a = getReal16W(z1[i]);
+    int64_t b = getImag16W(z1[i]);
+    int64_t c = getReal16W(z2[i]);
+    int64_t d = getImag16W(z2[i]);
     sumRe += a * c - b * d;
     sumIm += a * d + b * c;
   }
