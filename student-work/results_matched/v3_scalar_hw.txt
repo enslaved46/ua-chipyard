@@ -1,0 +1,16 @@
+pack/sign extension                        got=(-32768,-1) expected=(-32768,-1) OK
+AADD ordinary                              got=(100,-1000) expected=(100,-1000) OK
+AADD positive wrap                         got=(-32768,-32768) expected=(-32768,-32768) OK
+AADD negative wrap                         got=(32767,32767) expected=(32767,32767) OK
+ACMUL ordinary                             got=(0,5000) expected=(0,5000) OK
+ACMUL signed quadrants                     got=(-240000,100000) expected=(-240000,100000) OK
+ACMUL 33-to-32 wrap                        got=(0,-2147483648) expected=(0,-2147483648) OK
+ACMAC small real                           got=-18 expected=-18 OK
+ACMAC small imaginary                      got=68 expected=68 OK
+ACMAC retains 33-bit real                  got=0 expected=0 OK
+ACMAC retains 33-bit imaginary             got=2147483648 expected=2147483648 OK
+ACWR/ACRD preserve signed 64 bits          got=5000000000 expected=5000000000 OK
+scalarW test: 0 mismatches
+%Warning: System has stack size 8192 kb which may be too small; suggest 'ulimit -c 11431' or larger
+[UART] UART0 is here (stdin/stdout).
+- /workspace/chipyard/sims/verilator/generated-src/chipyard.harness.TestHarness.ComplexNumAccWConfig/gen-collateral/TestDriver.v:158: Verilog $finish

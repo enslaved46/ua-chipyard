@@ -1,0 +1,7 @@
+[UART] UART0 is here (stdin/stdout).
+phase          cycles    instret     branch       load        mul  bp_dir_ms  bp_tgt_ms   md_stall    ic_miss    dc_miss
+v3_mac_hw        5184       3020        500       1000          0        499          4          0          2          4
+SPEC version=3 input=packed_s16x2 add=wrap16 mul=wrap32 mac=acc64
+RESULT version=3 op=mac mode=hw n=500 mismatches=0
+MAC_RESULT re=4612687801 im=164682037975 expected_re=4612687801 expected_im=164682037975 timed_scope=clear+loop+reads
+- /workspace/chipyard/sims/verilator/generated-src/chipyard.harness.TestHarness.ComplexNumAccWConfig/gen-collateral/TestDriver.v:158: Verilog $finish
